@@ -3,6 +3,7 @@ import * as T from './turnering.js';
 import * as K from './kamp.js';
 import * as L from './lager.js';
 import * as D from './deling.js';
+import * as I from './installer.js';
 import { rettForbokstaver, nyttNavnefelt } from './navn.js';
 
 const app = document.getElementById('app');
@@ -47,6 +48,12 @@ const IKON = {
   frem: '<path d="M9 5l7 7-7 7"/>',
   del: '<path d="M12 15V4M8 7.5l4-4 4 4M6 11H5v9h14v-9h-1"/>',
   innstillinger: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/>',
+  nyRute: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8.5v7M8.5 12h7"/>',
+  hake: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  prikker: '<circle cx="12" cy="12" r="9"/><path d="M7.9 12h.2M11.9 12h.2M15.9 12h.2" stroke-linecap="round"/>',
+  prikkerNed: '<path d="M12 5.5v.1M12 12v.1M12 18.5v.1" stroke-linecap="round" stroke-width="3.5"/>',
+  kopi: '<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5v-4h-11v11h4"/>',
+  kompass: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
   lukk: '<path d="M6 6l12 12M18 6L6 18"/>',
 };
 const ikon = (navn) => `<svg class="ikon" viewBox="0 0 24 24" aria-hidden="true">${IKON[navn]}</svg>`;
@@ -531,7 +538,7 @@ function visDelt(kode) {
   }
   const banner = `<div class="oyeblikk"><strong>${smal(`Øyeblikksbilde fra ${datoOgTid(d.delt)}`)}</strong><p>Denne siden oppdateres ikke. Be om en ny lenke for å se siste stilling.</p></div>`;
   const { turnering: t, kamp: k } = d;
-  const slutt = '<p><a class="knapp svak" href="#/">Åpne Padelboka</a></p>';
+  const slutt = '<p class="midt"><a class="litenlenke" href="#/">Lag din egen turnering</a></p>';
   if (k) return `${topp('Vanlig kamp', { under: 'Delt stilling, kun visning' })}<main class="kampside">${banner}${kampinnhold(k, true)}${slutt}</main>`;
   return `${topp(t.navn, { under: `<b>${formnavn[t.type]}</b>, delt stilling, kun visning` })}<main class="delt">${banner}<div class="tabelldel">
     ${t.status === 'ferdig' ? pallHtml(t) : `<p class="hjelp">${t.runder.filter(T.rundeErFerdig).length} av ${t.antallRunder} runder er ferdig spilt.</p>`}${tabellHtml(t)}</div>
@@ -545,19 +552,128 @@ async function del(tittel, kode) {
       if (e.name === 'AbortError') return;
     }
   }
+  await kopier(url, 'Lenken er kopiert. Den viser stillingen akkurat nå, og oppdateres ikke.', 'Den viser stillingen akkurat nå, og oppdateres ikke.');
+}
+
+async function kopier(url, beskjed, forklaring) {
   try {
     await navigator.clipboard.writeText(url);
-    visMelding('Lenken er kopiert. Den viser stillingen akkurat nå, og oppdateres ikke.', 5000);
+    if (beskjed) visMelding(beskjed, 5000);
+    return true;
   } catch {
+    // Nettlesere inne i andre apper slipper ikke alltid til. Da kan lenken kopieres for hånd.
     dialog.className = 'boks';
-    dialog.innerHTML = `<h2>Kopier lenken</h2><p>Den viser stillingen akkurat nå, og oppdateres ikke.</p><textarea readonly rows="4">${esc(url)}</textarea>
+    dialog.innerHTML = `<h2>Kopier lenken</h2><p>${esc(forklaring)}</p><textarea readonly rows="4">${esc(url)}</textarea>
       <form method="dialog" class="valgrad"><button class="knapp">Lukk</button></form>`;
     dialog.onclick = null;
     dialog.onclose = null;
-    dialog.showModal();
+    if (!dialog.open) dialog.showModal();
     dialog.querySelector('textarea').select();
+    return false;
   }
 }
+
+// ---------- Legg til på hjemskjermen ----------
+
+const VALGNOKKEL = 'padelboka.installer';
+const panel = document.getElementById('installer');
+const somApp = matchMedia('(display-mode: standalone)');
+let installerbar = null; // hendelsen fra Android og PC som lar oss vise en egen installer-knapp
+let ventetFerdig = false;
+
+const variant = () => I.finnVariant({
+  ua: navigator.userAgent, platform: navigator.platform, maxTouchPoints: navigator.maxTouchPoints,
+  standalone: somApp.matches || navigator.standalone === true,
+});
+
+function lagreValg(valg) {
+  try { localStorage.setItem(VALGNOKKEL, JSON.stringify(valg)); } catch { /* da vises panelet igjen neste gang */ }
+}
+const utsettPanel = () => lagreValg({ til: Date.now() + I.UTSETT_MS });
+
+const KOPIKNAPP = '<button type="button" class="knapp full" data-inst="kopier">Kopier lenken</button>';
+
+function veiledning(v) {
+  if (v === 'installert') return '<p>Du bruker allerede Padelboka som app.</p>';
+  const deler = [];
+  if (installerbar) deler.push('<button type="button" class="knapp full" data-inst="installer">Installer appen</button>');
+  else if (v === 'pc') deler.push('<p>I Chrome og Edge ligger installering til høyre i adressefeltet. Vil du ha Padelboka på telefonen, åpner du siden der.</p>');
+  else {
+    if (v.endsWith('-app')) deler.push('<p class="viktig">Du ser siden inne i en annen app. Åpne den i nettleseren først.</p>');
+    deler.push(`<ol class="steg">${I.steg(v).map((s) => `<li>${ikon(s.ikon)}<div>${s.ikon === 'kopi' ? KOPIKNAPP : `<strong>${s.tekst}</strong>`}${s.detalj ? `<small>${s.ekstraikon ? ikon(s.ekstraikon) : ''}${s.detalj}</small>` : ''}</div></li>`).join('')}</ol>`);
+  }
+  if (v === 'pc' && !installerbar) deler.push(KOPIKNAPP);
+  if (I.erIos(v) && !v.endsWith('-app') && (tilstand.turneringer.length || tilstand.kamper.length)) {
+    deler.push('<div class="flytt"><p>Spillene dine her følger ikke nødvendigvis med. Eksporter dem, og importer filen i appen.</p><button type="button" class="knapp svak" data-inst="eksporter">Eksporter</button></div>');
+  }
+  return deler.join('');
+}
+
+const veiledningstopp = `<div class="installertopp"><img src="ikoner/ikon.svg" alt="" width="48" height="48"><div><h2>Legg til på hjemskjermen</h2>
+  <p>Åpnes i fullskjerm og virker uten nett.</p></div><button type="button" class="rund" data-inst="lukk" aria-label="Lukk">${ikon('lukk')}</button></div>`;
+
+function tegnPanel(forside) {
+  const v = variant();
+  let valg = {};
+  try { valg = I.lesValg(localStorage.getItem(VALGNOKKEL)); } catch { /* ingen lagring */ }
+  // Går brukeren videre uten å svare, regnes det som «Ikke nå».
+  if (!panel.hidden && !forside) utsettPanel();
+  const vis = I.skalVises({ variant: v, forside, aktivtSpill: alleSpill('aktiv').length > 0, valg, naa: Date.now() })
+    // Android trenger et øyeblikk på å melde fra om at appen kan installeres direkte.
+    && (!v.startsWith('android') || v === 'android-app' || installerbar || ventetFerdig);
+  panel.hidden = !vis;
+  if (vis) {
+    panel.innerHTML = `${veiledningstopp}${veiledning(v)}<div class="valgrad"><button type="button" class="knapp svak" data-inst="ikkeNaa">Ikke nå</button>
+      <button type="button" class="knapp svak" data-inst="aldri">Ikke vis igjen</button></div>`;
+  }
+  app.style.paddingBottom = vis ? `${panel.offsetHeight}px` : '';
+}
+
+function aapneVeiledning() {
+  dialog.className = 'ark installer';
+  dialog.innerHTML = `${veiledningstopp}${veiledning(variant())}`;
+  dialog.onclose = null;
+  dialog.onclick = (e) => { if (e.target === dialog) dialog.close(); else installervalg(e); };
+  dialog.tabIndex = -1;
+  dialog.showModal();
+  dialog.focus();
+}
+
+async function installervalg(e) {
+  const knapp = e.target.closest('[data-inst]');
+  if (!knapp) return;
+  const hva = knapp.dataset.inst;
+  if (hva === 'eksporter') { eksporter(); return; }
+  if (hva === 'kopier') {
+    // Bekreftes i knappen, for en vanlig beskjed ville havnet bak dialogen.
+    if (await kopier(location.origin + location.pathname, '', 'Lim den inn i nettleseren.')) knapp.textContent = 'Lenken er kopiert';
+    return;
+  }
+  if (hva === 'installer') {
+    const hendelse = installerbar;
+    installerbar = null; // kan bare brukes én gang
+    hendelse.prompt();
+    const { outcome } = await hendelse.userChoice;
+    if (outcome === 'accepted') lagreValg({ aldri: true });
+    else utsettPanel();
+  } else if (hva === 'aldri') lagreValg({ aldri: true });
+  else if (!dialog.open) utsettPanel();
+  if (dialog.open) dialog.close();
+  tegnPanel(erForside());
+}
+
+panel.addEventListener('click', installervalg);
+addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installerbar = e;
+  tegnPanel(erForside());
+});
+addEventListener('appinstalled', () => {
+  installerbar = null;
+  lagreValg({ aldri: true });
+  tegnPanel(erForside());
+});
+setTimeout(() => { ventetFerdig = true; tegnPanel(erForside()); }, 2000);
 
 // ---------- Innstillinger ----------
 
@@ -575,6 +691,7 @@ function visInnstillinger() {
       <div class="valgrad"><button type="button" class="knapp" data-h="eksporter">Eksporter</button><button type="button" class="knapp svak" data-h="velgFil">Importer</button></div>
       <input type="file" id="fil" accept=".json,application/json" hidden>
       <p class="hjelp">Import legger til det som mangler. Ingenting slettes.</p></section>
+    <section><button type="button" class="lenkerad" data-h="veiledning"><span><strong>Legg til på hjemskjermen</strong><small>Åpnes i fullskjerm og virker uten nett.</small></span>${ikon('frem')}</button></section>
     <section><h2>Huskede spillere</h2>${tilstand.spillere.length ? `<div class="brikker">${tilstand.spillere.map((s) =>
     `<button type="button" class="brikke" data-h="glemSpiller" data-navn="${esc(s)}" aria-label="Glem ${esc(s)}">${esc(s)}${ikon('lukk')}</button>`).join('')}</div>` : '<p class="hjelp">Navn du bruker, dukker opp her.</p>'}</section></main>`;
 }
@@ -625,6 +742,12 @@ function spillform(r, t, k) {
   return k || r.navn === 'ny-kamp' ? 'kamp' : r.navn === 'ny' && r.id === 'mexicano' ? 'mexicano' : 'americano';
 }
 
+function erForside() {
+  const r = rute();
+  return !['del', 'ny', 'ny-kamp', 'historikk', 'innstillinger'].includes(r.navn)
+    && !(r.navn === 't' && finnTurnering(r.id)) && !(r.navn === 'k' && finnKamp(r.id));
+}
+
 function tegnSkjerm() {
   const r = rute();
   const t = r.navn === 't' && finnTurnering(r.id);
@@ -651,6 +774,7 @@ function tegnSkjerm() {
   app.className = !['ny-kamp', 'historikk', 'innstillinger'].includes(r.navn) ? 'bred' : '';
   tegnInn(app, html);
   glidRader();
+  tegnPanel(erForside());
   scrollTo(0, rull);
   if (fokus) document.getElementById(fokus)?.focus({ preventScroll: true });
   forrigeRute = location.hash;
@@ -728,6 +852,7 @@ const handlinger = {
     brukTema();
   },
   eksporter,
+  veiledning: aapneVeiledning,
   velgFil: () => document.getElementById('fil').click(),
   glemSpiller: async ({ navn }) => {
     if (!await bekreft({ tittel: `Glemme ${navn}?`, tekst: 'Navnet foreslås ikke lenger. Turneringer og kamper beholdes.', ja: 'Glem', farlig: true })) return;
@@ -735,7 +860,7 @@ const handlinger = {
     lagre();
   },
 };
-const UTEN_TEGNING = new Set(['score', 'del', 'eksporter', 'velgFil', 'start', 'startKamp']);
+const UTEN_TEGNING = new Set(['score', 'del', 'eksporter', 'veiledning', 'velgFil', 'start', 'startKamp']);
 
 app.addEventListener('click', async (e) => {
   const lenke = e.target.closest('a[data-erstatt]');

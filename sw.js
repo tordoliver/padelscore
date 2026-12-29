@@ -1,6 +1,6 @@
 // Gjør at siden virker uten nett. VERSJON settes av verktoy/versjon.mjs ut fra innholdet i filene.
 // Når den endres, oppdager nettleseren en ny versjon og henter alle filene på nytt.
-const VERSJON = 'aacefb3064';
+const VERSJON = '31751e24b3';
 const FORSTAVELSE = 'padelboka-';
 const CACHE = FORSTAVELSE + VERSJON;
 const FILER = [
@@ -9,6 +9,7 @@ const FILER = [
   'css/stil.css',
   'js/app.js',
   'js/deling.js',
+  'js/installer.js',
   'js/kamp.js',
   'js/lager.js',
   'js/navn.js',

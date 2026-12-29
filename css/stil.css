@@ -292,6 +292,32 @@ input::placeholder { color: var(--dempet); opacity: 1; }
 summary { min-height: 3.25rem; padding: .875rem 0; font: 600 1.25rem/1.2 var(--smal); border-top: 1px solid var(--linje); cursor: pointer; }
 details .kamp, details .pause { margin-bottom: 1.25rem; }
 
+/* ---------- Legg til på hjemskjermen ---------- */
+.panel { position: fixed; z-index: 3; inset: auto 0 0; max-width: 36rem; max-height: 75dvh; overflow-y: auto; margin: 0 auto; padding: .75rem 1rem max(1rem, env(safe-area-inset-bottom)); background: var(--flate); border-top: 4px solid var(--tekst); }
+.oppdatering:not([hidden]) ~ .panel { display: none; }
+.installer { display: grid; gap: .875rem; }
+.ark.installer[open] { padding-top: 1rem; }
+.installertopp { display: flex; align-items: center; gap: .75rem; }
+.installertopp img { flex: none; border-radius: var(--radius); }
+.installertopp div { flex: 1; min-width: 0; }
+.installertopp p { color: var(--dempet); font-size: .9375rem; line-height: 1.3; }
+.installertopp .rund { align-self: start; margin: -.375rem -.75rem 0 -.5rem; }
+.knapp.full { width: 100%; }
+.viktig { font-weight: 600; }
+.steg { padding: 0; list-style: none; counter-reset: steg; }
+.steg li { counter-increment: steg; display: flex; align-items: start; gap: .75rem; padding: .625rem 0; border-top: 1px solid var(--linje); }
+.steg li::before { content: counter(steg); width: 1rem; font: 700 1.75rem/1 var(--smal); }
+.steg li > .ikon { width: 1.75rem; height: 1.75rem; }
+.steg li > div { flex: 1; min-width: 0; padding-top: .125rem; }
+.steg strong { display: block; line-height: 1.3; }
+.steg li:has(.knapp) { align-items: center; }
+.steg small { display: block; line-height: 1.35; margin-top: .125rem; }
+.steg small .ikon { width: 1.25rem; height: 1.25rem; margin-right: .3rem; vertical-align: -.25rem; }
+.flytt { display: flex; align-items: center; gap: 1rem; padding: .75rem 0; border-block: 1px solid var(--linje); }
+.flytt p { flex: 1; font-size: .9375rem; line-height: 1.35; }
+.litenlenke { display: inline-flex; align-items: center; min-height: 3rem; font-weight: 600; text-underline-offset: 3px; }
+button.lenkerad { width: 100%; text-align: left; border-top: 1px solid var(--linje); }
+
 /* ---------- Dialoger og beskjeder ---------- */
 dialog { color: var(--tekst); background: var(--bakgrunn); border: 0; }
 dialog:focus { outline: none; }
